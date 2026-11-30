@@ -18,6 +18,7 @@ export default function ProjectsListPage() {
     saveProjectsOrderAndSync,
     deleteProjectAndSync,
     refreshFromRemote,
+    publishWorkspace,
     isSaving,
     lastSaved,
     syncError,
@@ -177,11 +178,15 @@ export default function ProjectsListPage() {
       }
 
       await refreshFromRemote();
+      const publishRes = await publishWorkspace("Synced projects from GitHub");
       const linkDetails =
         (payload.techLinksAdded ?? 0) > 0 || (payload.skillLinksAdded ?? 0) > 0
           ? `, ${payload.techLinksAdded ?? 0} tech & ${payload.skillLinksAdded ?? 0} skill links added`
           : "";
-      const summaryMessage = `Synced ${payload.synced ?? 0} repositories (${payload.created ?? 0} new, ${payload.updated ?? 0} updated${linkDetails}).`;
+      const publishNote = publishRes.success
+        ? " Published to live site."
+        : " Open Publishing to push live.";
+      const summaryMessage = `Synced ${payload.synced ?? 0} repositories (${payload.created ?? 0} new, ${payload.updated ?? 0} updated${linkDetails}).${publishNote}`;
       setGithubSyncStatus({
         type: "success",
         message: summaryMessage,
