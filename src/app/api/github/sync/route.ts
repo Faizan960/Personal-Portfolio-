@@ -148,6 +148,15 @@ function isEmptyDetail(detail: Json | null | undefined): boolean {
   }
   const d = detail as Record<string, unknown>;
   const hasArray = (key: string) => Array.isArray(d[key]) && (d[key] as unknown[]).length > 0;
+  const hasFilledReserved =
+    Array.isArray(d.reservedSections) &&
+    d.reservedSections.some(
+      (entry) =>
+        entry &&
+        typeof entry === "object" &&
+        typeof (entry as Record<string, unknown>).body === "string" &&
+        ((entry as Record<string, unknown>).body as string).trim().length > 0,
+    );
   return (
     !d.problem &&
     !d.solution &&
@@ -157,7 +166,7 @@ function isEmptyDetail(detail: Json | null | undefined): boolean {
     !hasArray("challenges") &&
     !hasArray("lessons") &&
     !hasArray("futureScope") &&
-    !hasArray("reservedSections")
+    !hasFilledReserved
   );
 }
 

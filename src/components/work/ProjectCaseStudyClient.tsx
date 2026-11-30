@@ -109,7 +109,27 @@ export function ProjectCaseStudyClient({
   const matched = draft.projects.find(
     (p) => p.id === slug && (isPreviewMode || p.isPublished !== false),
   );
-  const project = matched ?? fallbackProject ?? null;
+  const matchedHasDetail =
+    matched &&
+    (matched.detail.features.length > 0 ||
+      matched.detail.architecture.length > 0 ||
+      ((matched.detail.problem !== null || matched.detail.solution !== null) &&
+        !matched.detail.reservedSections.some((r) => r.body === null)));
+  const project = matched
+    ? matchedHasDetail || !fallbackProject
+      ? matched
+      : {
+          ...matched,
+          summary:
+            matched.summary.startsWith("GitHub repository:") && fallbackProject.summary
+              ? fallbackProject.summary
+              : matched.summary,
+          tech: matched.tech.length > 0 ? matched.tech : fallbackProject.tech,
+          github: matched.github ?? fallbackProject.github,
+          liveUrl: matched.liveUrl ?? fallbackProject.liveUrl,
+          detail: fallbackProject.detail,
+        }
+    : fallbackProject ?? null;
 
   if (!project) {
     return (

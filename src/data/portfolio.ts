@@ -379,37 +379,44 @@ export const projects: readonly Project[] = [
     fullTitle: "AI-Powered Offline Disease Outbreak Monitoring System",
     category: "AI / Healthcare Technology",
     summary:
-      "An AI-powered offline disease outbreak monitoring system currently under development, focused on supporting outbreak monitoring in low-connectivity environments.",
-    /** TODO: no stack has been confirmed for this project yet. */
-    tech: [],
+      "An offline-first healthcare monitoring platform designed for rural and low-connectivity communities, enabling health workers to record symptoms offline, run on-device AI-assisted symptom classification, sync when connectivity returns, and analyze outbreak signals.",
+    tech: [
+      "Flutter",
+      "Python",
+      "Machine Learning",
+      "React",
+      "Node.js",
+      "PostgreSQL",
+      "JavaScript",
+    ],
     featured: true,
     status: "in-development",
-    /** No repository published yet — actively being built. */
-    visibility: "development",
-    github: null,
-    liveUrl: null,
+    visibility: "public",
+    github: "https://github.com/Faizan960/GramCare-AI-VBYLD-2027",
+    liveUrl: "https://gramcare-nine.vercel.app/",
     image: null,
     detail: {
       ...NO_DETAIL,
       problem:
-        "Disease outbreaks may be difficult to monitor in locations with limited connectivity.",
+        "Rural and low-connectivity communities lack continuous internet access, making timely symptom recording, triage, and early disease outbreak monitoring difficult for frontline health workers.",
       solution:
-        "Use an AI-powered system capable of supporting disease-outbreak monitoring in offline or low-connectivity environments.",
-      /**
-       * TODO — the case study is planned but not written. Each row below renders
-       * as a reserved heading until `body` is filled in. Do NOT populate these
-       * with anything other than exact, confirmed technical information: no
-       * model, dataset, accuracy figure, deployment claim or medical claim.
-       */
-      reservedSections: [
-        { label: "AI Component", body: null },
-        { label: "Offline Architecture", body: null },
-        { label: "Data Flow", body: null },
-        { label: "Technology Stack", body: null },
-        { label: "Key Features", body: null },
-        { label: "Research Basis", body: null },
-        { label: "Challenges", body: null },
-        { label: "Future Scope", body: null },
+        "Provide an offline-first platform combining a Flutter mobile app with on-device AI-assisted symptom classification, automatic synchronization when connectivity returns, and a React + Node.js analytics dashboard backed by PostgreSQL.",
+      features: [
+        "Offline-first patient symptom recording for rural and low-connectivity environments",
+        "On-device AI-assisted symptom classification without requiring continuous internet access",
+        "Deferred record synchronization when network connectivity returns",
+        "Aggregated health data analytics for time trends, geographic patterns, case clusters, and potential outbreak signals",
+      ],
+      architecture: [
+        "Mobile App (`app/`): Flutter application implementing offline-first symptom capture and sync workflows",
+        "AI & Analytics (`ai/`): Python machine learning pipeline for symptom classification and disease-pattern analysis",
+        "Backend (`backend/`): Node.js REST API and PostgreSQL database for synchronized health records",
+        "Dashboard (`dashboard/`): React web dashboard for monitoring case clusters, geographic trends, and outbreak signals",
+      ],
+      contribution:
+        "Project Lead responsible for product and system architecture, Flutter offline-first app development, Python ML symptom classification, Node.js + PostgreSQL backend, and React analytics dashboard.",
+      futureScope: [
+        "Expand synthetic and field validation workflows and refine outbreak signal detection thresholds",
       ],
     },
   },
