@@ -163,6 +163,8 @@ export default function ProjectsListPage() {
         synced?: number;
         created?: number;
         updated?: number;
+        techLinksAdded?: number;
+        skillLinksAdded?: number;
         error?: string;
       };
 
@@ -175,7 +177,11 @@ export default function ProjectsListPage() {
       }
 
       await refreshFromRemote();
-      const summaryMessage = `Synced ${payload.synced ?? 0} repositories (${payload.created ?? 0} new, ${payload.updated ?? 0} updated).`;
+      const linkDetails =
+        (payload.techLinksAdded ?? 0) > 0 || (payload.skillLinksAdded ?? 0) > 0
+          ? `, ${payload.techLinksAdded ?? 0} tech & ${payload.skillLinksAdded ?? 0} skill links added`
+          : "";
+      const summaryMessage = `Synced ${payload.synced ?? 0} repositories (${payload.created ?? 0} new, ${payload.updated ?? 0} updated${linkDetails}).`;
       setGithubSyncStatus({
         type: "success",
         message: summaryMessage,

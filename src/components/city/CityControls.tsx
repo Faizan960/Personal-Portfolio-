@@ -9,6 +9,9 @@ interface CityControlsProps {
   selectedId: string | null;
   hoveredNode: CityNode | null;
   tourActive: boolean;
+  projectScope?: "priority" | "all";
+  totalProjectCount?: number;
+  onToggleProjectScope?: () => void;
   onSelectNode: (id: string | null) => void;
   onToggleTour: () => void;
   onZoomIn: () => void;
@@ -21,6 +24,9 @@ export function CityControls({
   selectedId,
   hoveredNode,
   tourActive,
+  projectScope = "priority",
+  totalProjectCount = 0,
+  onToggleProjectScope,
   onSelectNode,
   onToggleTour,
   onZoomIn,
@@ -130,6 +136,21 @@ export function CityControls({
           <span aria-hidden="true">{tourActive ? "■" : "▶"}</span>
           <span>{tourActive ? "Stop Project Tour" : "Take Project Tour"}</span>
         </button>
+
+        {onToggleProjectScope && totalProjectCount > 8 && (
+          <button
+            type="button"
+            onClick={onToggleProjectScope}
+            className="flex items-center justify-between gap-2 rounded-xl border border-[#26365a] bg-[#0a1226]/80 px-3 py-1.5 font-mono text-[11px] text-zinc-300 backdrop-blur-md transition-colors hover:border-sky-400 hover:text-white cursor-pointer"
+          >
+            <span>
+              {projectScope === "priority" ? "Top 8 Landmarks" : `All ${totalProjectCount} Landmarks`}
+            </span>
+            <span className="text-sky-400">
+              {projectScope === "priority" ? `Show All (${totalProjectCount})` : "Show Top 8"}
+            </span>
+          </button>
+        )}
 
         {/* Legend (desktop/tablet) */}
         <div className="hidden gap-1.5 rounded-xl border border-[#1b2745] bg-[#0a1226]/75 px-3 py-2.5 text-[11px] text-zinc-300 backdrop-blur-md md:grid">

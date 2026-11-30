@@ -111,7 +111,11 @@ const STYLE_VARIANT_MAP: Record<string, number> = {
 export function buildTechCityGraph(
   draft: PortfolioDraft,
   externalOverrides?: Record<string, CityPositionOverride>,
-  options?: { includeUnpublished?: boolean }
+  options?: {
+    includeUnpublished?: boolean;
+    projectScope?: "priority" | "all";
+    maxPriorityProjects?: number;
+  }
 ): CityGraph {
   const nodes: CityNode[] = [];
   const edges: CityEdge[] = [];
@@ -283,10 +287,24 @@ export function buildTechCityGraph(
   );
 
   // 4. Projects (Floating Landmarks) & Technologies (Orbiting Satellites)
-  draft.projects.forEach((proj) => {
-    if (!options?.includeUnpublished && proj.isPublished === false) return;
+  const eligibleProjects = draft.projects.filter((proj) => {
+    if (!options?.includeUnpublished && proj.isPublished === false) return false;
     const projLayout = layoutMap.get(`project:${proj.id}`);
-    if (projLayout?.isVisible === false) return;
+    if (projLayout?.isVisible === false) return false;
+    return true;
+  });
+
+  const maxPriority = options?.maxPriorityProjects ?? 8;
+  const visibleProjects =
+    options?.projectScope === "priority" && eligibleProjects.length > maxPriority
+      ? [
+          ...eligibleProjects.filter((p) => p.featured),
+          ...eligibleProjects.filter((p) => !p.featured),
+        ].slice(0, maxPriority)
+      : eligibleProjects;
+
+  visibleProjects.forEach((proj) => {
+    const projLayout = layoutMap.get(`project:${proj.id}`);
 
     const projId = `project:${proj.id}`;
     const canViewDetail = hasProjectDetail(proj as Parameters<typeof hasProjectDetail>[0]);

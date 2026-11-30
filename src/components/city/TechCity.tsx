@@ -39,6 +39,7 @@ export function TechCity({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [tourActive, setTourActive] = useState(false);
+  const [projectScope, setProjectScope] = useState<"priority" | "all">("priority");
   const [webglError, setWebglError] = useState(false);
 
   const tourTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -83,10 +84,22 @@ export function TechCity({
     };
   }, [draftOverride]);
 
+  const totalProjectCount = useMemo(
+    () =>
+      activeDraft.projects.filter(
+        (proj) => includeUnpublished || proj.isPublished !== false
+      ).length,
+    [activeDraft.projects, includeUnpublished]
+  );
+
   // Build deterministic 3D city graph from actual portfolio records
   const graph = useMemo(
-    () => buildTechCityGraph(activeDraft, undefined, { includeUnpublished }),
-    [activeDraft, includeUnpublished]
+    () =>
+      buildTechCityGraph(activeDraft, undefined, {
+        includeUnpublished,
+        projectScope,
+      }),
+    [activeDraft, includeUnpublished, projectScope]
   );
 
   const sectionSetting = activeDraft.sectionsConfig?.sections?.["tech-city"];
@@ -221,6 +234,11 @@ export function TechCity({
               selectedId={selectedId}
               hoveredNode={hoveredNode}
               tourActive={tourActive}
+              projectScope={projectScope}
+              totalProjectCount={totalProjectCount}
+              onToggleProjectScope={() =>
+                setProjectScope((prev) => (prev === "priority" ? "all" : "priority"))
+              }
               onSelectNode={handleSelectNode}
               onToggleTour={handleToggleTour}
               onZoomIn={() => rendererRef.current?.zoomIn()}
@@ -290,6 +308,11 @@ export function TechCity({
               selectedId={selectedId}
               hoveredNode={hoveredNode}
               tourActive={tourActive}
+              projectScope={projectScope}
+              totalProjectCount={totalProjectCount}
+              onToggleProjectScope={() =>
+                setProjectScope((prev) => (prev === "priority" ? "all" : "priority"))
+              }
               onSelectNode={handleSelectNode}
               onToggleTour={handleToggleTour}
               onZoomIn={() => rendererRef.current?.zoomIn()}

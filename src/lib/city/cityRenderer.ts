@@ -680,14 +680,14 @@ export class TechCityRenderer {
         const color = node.accentColor;
         group.position.set(node.position.x, node.position.y, node.position.z);
 
-        const coreGeom = new THREE.IcosahedronGeometry(0.58, 1);
-        const coreMat = createStandardMaterial(0x2a1d00, color, 0.92);
+        const coreGeom = new THREE.IcosahedronGeometry(0.36, 1);
+        const coreMat = createStandardMaterial(0x2a1d00, color, 0.62);
         primaryMesh = new THREE.Mesh(coreGeom, coreMat);
-        baseEmissive = 0.92;
+        baseEmissive = 0.62;
         group.add(primaryMesh);
         regPart(coreMat, 1);
 
-        const cageEdges = createEdgesMesh(new THREE.IcosahedronGeometry(0.84, 1), color, 0.72);
+        const cageEdges = createEdgesMesh(new THREE.IcosahedronGeometry(0.52, 1), color, 0.55);
         group.add(cageEdges);
         regPart(cageEdges.material as THREE.LineBasicMaterial);
         this.spinObjects.push(cageEdges);
@@ -695,46 +695,46 @@ export class TechCityRenderer {
         const orbMat = new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: 0.52,
+          opacity: 0.38,
         });
-        const orbRing = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.014, 6, 64), orbMat);
+        const orbRing = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.011, 6, 64), orbMat);
         orbRing.rotation.x = 1.2;
         group.add(orbRing);
         regPart(orbMat);
         this.spinObjects.push(orbRing);
 
         const rings: readonly [number, number, number][] = [
-          [1.02, 0.42, 1.1],
-          [1.56, 1.32, 0.3],
+          [0.65, 0.42, 1.1],
+          [0.96, 1.32, 0.3],
         ];
         for (const [rr, tx, tz] of rings) {
           const rMat = new THREE.MeshBasicMaterial({
             color,
             transparent: true,
-            opacity: 0.48,
+            opacity: 0.34,
           });
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.014, 6, 64), rMat);
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.011, 6, 64), rMat);
           ring.rotation.set(tx, 0, tz);
           group.add(ring);
           regPart(rMat);
           this.spinObjects.push(ring);
         }
 
-        const aura = createGlowSprite(this.glowTexture, color, 3.8, 0.85);
+        const aura = createGlowSprite(this.glowTexture, color, 2.2, 0.42);
         group.add(aura);
         regPart(aura.material);
 
-        // Vertical tether pillar + ground landing pad ring
+        // Subtle vertical tether pillar + ground landing pad ring
         const pillarMat = new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: 0.1,
+          opacity: 0.06,
           side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         });
         const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.04, 0.72, node.position.y, 20, 1, true),
+          new THREE.CylinderGeometry(0.03, 0.46, node.position.y, 20, 1, true),
           pillarMat
         );
         pillar.position.y = -node.position.y / 2;
@@ -744,12 +744,12 @@ export class TechCityRenderer {
         const padMat = new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: 0.55,
+          opacity: 0.38,
           side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         });
-        const padRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.02, 48), padMat);
+        const padRing = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.68, 48), padMat);
         padRing.rotation.x = -Math.PI / 2;
         padRing.position.y = -node.position.y + 0.04;
         group.add(padRing);
@@ -757,7 +757,7 @@ export class TechCityRenderer {
 
         // Generous invisible collider sphere for reliable raycast selection
         const hitMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(1.15, 10, 8),
+          new THREE.SphereGeometry(0.85, 10, 8),
           new THREE.MeshBasicMaterial({ visible: false })
         );
         hitMesh.userData.id = node.id;
@@ -765,7 +765,7 @@ export class TechCityRenderer {
         this.pickMeshes.push(hitMesh);
 
         center = new THREE.Vector3(node.position.x, node.position.y, node.position.z);
-        labelPos = new THREE.Vector3(node.position.x, node.position.y + 1.65, node.position.z);
+        labelPos = new THREE.Vector3(node.position.x, node.position.y + 1.25, node.position.z);
       } else {
         // Technology Satellite
         const color = node.accentColor;
@@ -991,7 +991,7 @@ export class TechCityRenderer {
       const h = Math.max(1, Math.round(rect.height));
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
-      const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.6, 0.52, 0.25);
+      const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.45, 0.32);
       composer.addPass(bloom);
       this.composer = composer;
       this.bloomPass = bloom;
@@ -1228,6 +1228,12 @@ export class TechCityRenderer {
 
     const smoothStep = (v: number) => v * v * (3 - 2 * v);
 
+    const labelCandidates: {
+      nv: NodeVisual;
+      priority: number;
+      forceShow: boolean;
+    }[] = [];
+
     for (const nv of this.nodeVisuals.values()) {
       const inChain = highlightChain ? highlightChain.has(nv.node.id) : false;
       nv.targetAlpha = highlightChain ? (inChain ? 1.0 : 0.14) : 1.0;
@@ -1267,17 +1273,78 @@ export class TechCityRenderer {
         meshMat.emissiveIntensity = nv.baseEmissive * (1 + (nv.scale - 1) * 4.5);
       }
 
-      // Label visibility: always show HQ, Districts, Projects & active chain
-      const showLabel =
+      const isFocused = nv.node.id === this.selectedId || nv.node.id === this.hoveredId;
+      const wantsLabel =
         introScale > 0.8 &&
         (nv.node.type === "hq" ||
           nv.node.type === "district" ||
           nv.node.type === "project" ||
           inChain ||
-          nv.node.id === this.hoveredId);
+          isFocused);
 
-      nv.label.visible = showLabel;
-      (nv.label.material as THREE.SpriteMaterial).opacity = showLabel ? nv.alpha : 0;
+      if (!wantsLabel) {
+        nv.label.visible = false;
+        (nv.label.material as THREE.SpriteMaterial).opacity = 0;
+        continue;
+      }
+
+      const priority =
+        nv.node.type === "hq"
+          ? 100
+          : isFocused
+            ? 95
+            : inChain
+              ? 80
+              : nv.node.type === "district"
+                ? 70
+                : nv.node.type === "project"
+                  ? 50
+                  : 20;
+
+      labelCandidates.push({
+        nv,
+        priority,
+        forceShow: nv.node.type === "hq" || isFocused,
+      });
+    }
+
+    // Screen-space label collision culling so labels never overlap
+    labelCandidates.sort((a, b) => b.priority - a.priority);
+    const canvasW = this.canvas.clientWidth || 1000;
+    const canvasH = this.canvas.clientHeight || 700;
+    const acceptedBoxes: { x: number; y: number; hw: number; hh: number }[] = [];
+    const projVec = new THREE.Vector3();
+
+    for (const item of labelCandidates) {
+      const { nv, forceShow } = item;
+      projVec.copy(nv.label.position).project(this.camera);
+
+      // Behind camera check
+      if (projVec.z > 1) {
+        nv.label.visible = false;
+        (nv.label.material as THREE.SpriteMaterial).opacity = 0;
+        continue;
+      }
+
+      const sx = (projVec.x * 0.5 + 0.5) * canvasW;
+      const sy = (-projVec.y * 0.5 + 0.5) * canvasH;
+      const hw = Math.min(84, Math.max(36, nv.node.label.length * 3.6 + 14));
+      const hh = 14;
+
+      const overlaps =
+        !forceShow &&
+        acceptedBoxes.some(
+          (b) => Math.abs(sx - b.x) < hw + b.hw && Math.abs(sy - b.y) < hh + b.hh
+        );
+
+      if (overlaps) {
+        nv.label.visible = false;
+        (nv.label.material as THREE.SpriteMaterial).opacity = 0;
+      } else {
+        acceptedBoxes.push({ x: sx, y: sy, hw, hh });
+        nv.label.visible = true;
+        (nv.label.material as THREE.SpriteMaterial).opacity = nv.alpha;
+      }
     }
 
     // Update relationship beams & travelling pulses

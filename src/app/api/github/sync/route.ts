@@ -19,6 +19,98 @@ interface GitHubRepo {
 
 type ProjectRow = Database["public"]["Tables"]["projects"]["Row"];
 type ProjectInsert = Database["public"]["Tables"]["projects"]["Insert"];
+type SkillRow = Pick<
+  Database["public"]["Tables"]["skills"]["Row"],
+  "id" | "category_id" | "name" | "is_visible"
+>;
+type TechRow = Database["public"]["Tables"]["technologies"]["Row"];
+
+interface EnrichedRepoSignals {
+  repo: GitHubRepo;
+  rankedLanguages: string[];
+  readmeSummary: string | null;
+  matchedTechNames: string[];
+  matchedSkills: SkillRow[];
+  inferredCategory: string;
+}
+
+const TECH_ALIASES: Record<string, string> = {
+  ts: "TypeScript",
+  typescript: "TypeScript",
+  js: "JavaScript",
+  javascript: "JavaScript",
+  py: "Python",
+  python: "Python",
+  kt: "Kotlin",
+  kotlin: "Kotlin",
+  nextjs: "Next.js",
+  "next.js": "Next.js",
+  next: "Next.js",
+  reactjs: "React",
+  "react.js": "React",
+  react: "React",
+  tailwind: "Tailwind CSS",
+  tailwindcss: "Tailwind CSS",
+  "tailwind css": "Tailwind CSS",
+  postgres: "PostgreSQL",
+  postgresql: "PostgreSQL",
+  pgsql: "PostgreSQL",
+  supabase: "Supabase",
+  docker: "Docker",
+  aws: "AWS",
+  "amazon web services": "AWS",
+  nodejs: "Node.js",
+  "node.js": "Node.js",
+  node: "Node.js",
+  cpp: "C++",
+  "c++": "C++",
+  html: "HTML",
+  html5: "HTML",
+  css: "CSS",
+  css3: "CSS",
+  git: "Git",
+  github: "GitHub",
+  linux: "Linux",
+  terraform: "Terraform",
+  kubernetes: "Kubernetes",
+  k8s: "Kubernetes",
+  threejs: "Three.js",
+  "three.js": "Three.js",
+  tensorflow: "TensorFlow",
+  pytorch: "PyTorch",
+  opencv: "OpenCV",
+  fastapi: "FastAPI",
+  flask: "Flask",
+  django: "Django",
+  android: "Android",
+  flutter: "Flutter",
+  firebase: "Firebase",
+  mongodb: "MongoDB",
+  redis: "Redis",
+  graphql: "GraphQL",
+  prisma: "Prisma",
+  vercel: "Vercel",
+  vite: "Vite",
+};
+
+const GENERIC_CATEGORIES = new Set([
+  "software",
+  "typescript",
+  "javascript",
+  "python",
+  "kotlin",
+  "java",
+  "html",
+  "css",
+  "shell",
+  "dockerfile",
+  "c++",
+  "c",
+  "go",
+  "rust",
+  "jupyter notebook",
+  "other",
+]);
 
 function slugifyId(raw: string): string {
   return raw
@@ -27,6 +119,11 @@ function slugifyId(raw: string): string {
     .replace(/\+\+/g, "cpp")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+function normalizeGithubUrl(url: string | null | undefined): string {
+  if (!url) return "";
+  return url.trim().replace(/\/+$/, "").toLowerCase();
 }
 
 function createEmptyProjectDetail(): Json {
@@ -62,7 +159,10 @@ function getServiceSupabase(): SupabaseClient<Database> | null {
 async function authorizeRequest(
   request: NextRequest,
   supabaseAdmin: SupabaseClient<Database>,
-): Promise<{ authorized: true; mode: "cron" | "admin" } | { authorized: false; status: number; error: string }> {
+): Promise<
+  | { authorized: true; mode: "cron" | "admin" }
+  | { authorized: false; status: number; error: string }
+> {
   const authHeader = request.headers.get("authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
@@ -106,45 +206,351 @@ async function authorizeRequest(
   return { authorized: true, mode: "admin" };
 }
 
-async function seedNewProjectTechnologies(
+function extractReadmeSummary(markdown: string): string | null {
+  const lines = markdown.split(/\r?\n/);
+  let inCodeBlock = false;
+  const paragraphLines: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+
+    if (line.startsWith("```") || line.startsWith("~~~")) {
+      inCodeBlock = !inCodeBlock;
+      continue;
+    }
+    if (inCodeBlock) continue;
+
+    if (!line) {
+      if (paragraphLines.length > 0) break;
+      continue;
+    }
+
+    // Skip headings, badges, HTML blocks, blockquotes, horizontal rules, list items
+    if (
+      line.startsWith("#") ||
+      line.startsWith("![") ||
+      line.startsWith("[![") ||
+      line.startsWith("<") ||
+      line.startsWith("---") ||
+      line.startsWith("===") ||
+      line.startsWith(">") ||
+      /^[-*+]\s+/.test(line)
+    ) {
+      continue;
+    }
+
+    // Strip inline markdown links/formatting cleanly
+    const cleaned = line
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/[*_`]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (cleaned.length >= 20) {
+      paragraphLines.push(cleaned);
+    }
+  }
+
+  if (paragraphLines.length === 0) return null;
+  const joined = paragraphLines.join(" ").trim();
+  if (joined.length <= 240) return joined;
+  return `${joined.slice(0, 237).trimEnd()}...`;
+}
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function textContainsTerm(haystackLower: string, termLower: string): boolean {
+  if (!termLower || termLower.length < 2) return false;
+  const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegex(termLower)}([^a-z0-9]|$)`, "i");
+  return pattern.test(haystackLower);
+}
+
+function canonicalizeTechName(raw: string, existingTechByNorm: Map<string, TechRow>): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const lower = trimmed.toLowerCase();
+  if (TECH_ALIASES[lower]) {
+    return TECH_ALIASES[lower]!;
+  }
+  const norm = slugifyId(trimmed);
+  if (TECH_ALIASES[norm]) {
+    return TECH_ALIASES[norm]!;
+  }
+  const existing = existingTechByNorm.get(norm);
+  if (existing) {
+    return existing.name;
+  }
+  return trimmed;
+}
+
+function inferProjectCategory(
+  matchedSkills: SkillRow[],
+  techNames: string[],
+  searchCorpusLower: string,
+): string {
+  const scores: Record<string, number> = {
+    "AI / Machine Learning": 0,
+    "Mobile / Android": 0,
+    "Web Development": 0,
+    "Cloud & DevOps": 0,
+    "Tools & Design": 0,
+  };
+
+  for (const sk of matchedSkills) {
+    const cat = sk.category_id.toLowerCase();
+    if (cat === "ai") scores["AI / Machine Learning"]! += 3;
+    else if (cat === "web") scores["Web Development"]! += 3;
+    else if (cat === "cloud") scores["Cloud & DevOps"]! += 3;
+    else if (cat === "tools") scores["Tools & Design"]! += 2;
+    else if (cat === "programming") {
+      const sName = sk.name.toLowerCase();
+      if (sName === "python") scores["AI / Machine Learning"]! += 1.5;
+      if (sName === "kotlin") scores["Mobile / Android"]! += 2.5;
+      if (sName === "typescript" || sName === "javascript") scores["Web Development"]! += 1.5;
+    }
+  }
+
+  const techLower = new Set(techNames.map((t) => t.toLowerCase()));
+  const bumpIfAny = (terms: string[], category: string, weight: number) => {
+    for (const term of terms) {
+      if (techLower.has(term) || textContainsTerm(searchCorpusLower, term)) {
+        scores[category]! += weight;
+      }
+    }
+  };
+
+  bumpIfAny(
+    ["ai", "machine learning", "deepfake", "tensorflow", "pytorch", "opencv", "llm", "nlp", "neural"],
+    "AI / Machine Learning",
+    2.5,
+  );
+  bumpIfAny(
+    ["kotlin", "android", "flutter", "jetpack compose", "mobile", "apk", "react native"],
+    "Mobile / Android",
+    3.0,
+  );
+  bumpIfAny(
+    ["aws", "docker", "kubernetes", "terraform", "devops", "ci/cd", "github actions", "ec2", "s3", "cloud"],
+    "Cloud & DevOps",
+    2.5,
+  );
+  bumpIfAny(
+    ["next.js", "react", "tailwind css", "supabase", "postgresql", "html", "css", "fastapi", "node.js", "web"],
+    "Web Development",
+    2.0,
+  );
+  bumpIfAny(["figma", "cli", "design", "vscode", "tooling"], "Tools & Design", 1.5);
+
+  let bestCategory = "Web Development";
+  let bestScore = 0;
+  for (const [cat, score] of Object.entries(scores)) {
+    if (score > bestScore) {
+      bestScore = score;
+      bestCategory = cat;
+    }
+  }
+
+  return bestScore > 0 ? bestCategory : "Web Development";
+}
+
+async function fetchRepoSignals(
+  owner: string,
+  repo: GitHubRepo,
+  githubToken: string,
+  skillsList: SkillRow[],
+  existingTechs: TechRow[],
+): Promise<EnrichedRepoSignals> {
+  const headers = {
+    Authorization: `Bearer ${githubToken}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "faizan-portfolio-github-sync",
+  };
+
+  const [langRes, readmeRes] = await Promise.all([
+    fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo.name)}/languages`,
+      { headers, cache: "no-store" },
+    ).catch(() => null),
+    fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo.name)}/readme`,
+      {
+        headers: {
+          ...headers,
+          Accept: "application/vnd.github.raw+json",
+        },
+        cache: "no-store",
+      },
+    ).catch(() => null),
+  ]);
+
+  // 1. Ranked languages (ignoring < 3% noise)
+  const rankedLanguages: string[] = [];
+  if (langRes && langRes.ok) {
+    try {
+      const langBytes = (await langRes.json()) as Record<string, number>;
+      const entries = Object.entries(langBytes).filter(([, bytes]) => bytes > 0);
+      const totalBytes = entries.reduce((sum, [, bytes]) => sum + bytes, 0);
+      if (totalBytes > 0) {
+        entries
+          .filter(([, bytes]) => bytes / totalBytes >= 0.03)
+          .sort((a, b) => b[1] - a[1])
+          .forEach(([lang]) => rankedLanguages.push(lang));
+      }
+    } catch {
+      // Ignore malformed language payload
+    }
+  }
+
+  // 2. README text & summary
+  let readmeText = "";
+  let readmeSummary: string | null = null;
+  if (readmeRes && readmeRes.ok) {
+    try {
+      readmeText = await readmeRes.text();
+      readmeSummary = extractReadmeSummary(readmeText);
+    } catch {
+      // Ignore README read error
+    }
+  }
+
+  // 3. Build search corpus & canonicalize technologies
+  const existingTechByNorm = new Map(
+    existingTechs.map((t) => [t.normalized_name.toLowerCase(), t]),
+  );
+
+  const searchCorpusLower = [
+    repo.name,
+    repo.description || "",
+    repo.language || "",
+    ...(repo.topics || []),
+    ...rankedLanguages,
+    readmeText.slice(0, 12000),
+  ]
+    .join(" \n ")
+    .toLowerCase();
+
+  const orderedTechNames: string[] = [];
+  const seenTechNorms = new Set<string>();
+  const addTechName = (raw: string | null | undefined) => {
+    if (!raw) return;
+    const canonical = canonicalizeTechName(raw, existingTechByNorm);
+    if (!canonical) return;
+    const norm = slugifyId(canonical);
+    if (!norm || seenTechNorms.has(norm)) return;
+    seenTechNorms.add(norm);
+    orderedTechNames.push(canonical);
+  };
+
+  // Priority: ranked languages -> primary language -> topics
+  for (const lang of rankedLanguages) addTechName(lang);
+  addTechName(repo.language);
+  for (const topic of repo.topics || []) addTechName(topic);
+
+  // Keyword matches from aliases & existing technologies in README/description
+  for (const [aliasKey, canonicalName] of Object.entries(TECH_ALIASES)) {
+    if (aliasKey.length < 3 && aliasKey !== "ai" && aliasKey !== "ml") continue;
+    if (textContainsTerm(searchCorpusLower, aliasKey)) {
+      addTechName(canonicalName);
+    }
+  }
+  for (const tech of existingTechs) {
+    if (tech.name.length >= 3 && textContainsTerm(searchCorpusLower, tech.name.toLowerCase())) {
+      addTechName(tech.name);
+    }
+  }
+
+  // 4. Match against existing skills in Supabase
+  const matchedSkills: SkillRow[] = [];
+  const seenSkillIds = new Set<string>();
+  const techNormSet = new Set(orderedTechNames.map((t) => slugifyId(t)));
+  const techLowerSet = new Set(orderedTechNames.map((t) => t.toLowerCase()));
+
+  for (const skill of skillsList) {
+    if (skill.is_visible === false) continue;
+    const skillLower = skill.name.toLowerCase();
+    const skillSlug = slugifyId(skill.name);
+    const canonicalSkill = canonicalizeTechName(skill.name, existingTechByNorm).toLowerCase();
+
+    const matchesTech =
+      techLowerSet.has(skillLower) ||
+      techLowerSet.has(canonicalSkill) ||
+      techNormSet.has(skillSlug);
+
+    const matchesCorpus =
+      skill.name.length >= 3 && textContainsTerm(searchCorpusLower, skillLower);
+
+    if ((matchesTech || matchesCorpus) && !seenSkillIds.has(skill.id)) {
+      seenSkillIds.add(skill.id);
+      matchedSkills.push(skill);
+    }
+  }
+
+  const inferredCategory = inferProjectCategory(
+    matchedSkills,
+    orderedTechNames,
+    searchCorpusLower,
+  );
+
+  return {
+    repo,
+    rankedLanguages,
+    readmeSummary,
+    matchedTechNames: orderedTechNames.slice(0, 10),
+    matchedSkills,
+    inferredCategory,
+  };
+}
+
+async function linkProjectTechnologiesAndSkills(
   supabaseAdmin: SupabaseClient<Database>,
   projectId: string,
-  repo: GitHubRepo,
-): Promise<void> {
-  const rawNames = [repo.language, ...(repo.topics || [])]
-    .map((item) => (typeof item === "string" ? item.trim() : ""))
-    .filter(Boolean);
-
-  if (rawNames.length === 0) return;
-
-  const { data: existingTechs } = await supabaseAdmin.from("technologies").select("*");
+  signals: EnrichedRepoSignals,
+  existingTechs: TechRow[],
+  existingProjectTechIds: Set<string>,
+  existingProjectSkillIds: Set<string>,
+): Promise<{ techsLinked: number; skillsLinked: number }> {
   const byNormalized = new Map(
-    (existingTechs || []).map((t) => [t.normalized_name.toLowerCase(), t.id]),
+    existingTechs.map((t) => [t.normalized_name.toLowerCase(), t.id]),
   );
-  const byName = new Map(
-    (existingTechs || []).map((t) => [t.name.toLowerCase(), t.id]),
-  );
+  const byName = new Map(existingTechs.map((t) => [t.name.toLowerCase(), t.id]));
 
   const resolvedTechIds: string[] = [];
-  for (const rawName of rawNames) {
-    const norm = slugifyId(rawName);
+  for (const rawName of signals.matchedTechNames) {
+    const cleanName = rawName.trim();
+    if (!cleanName) continue;
+    const norm = slugifyId(cleanName);
     if (!norm) continue;
 
-    let techId = byName.get(rawName.toLowerCase()) || byNormalized.get(norm);
+    let techId = byName.get(cleanName.toLowerCase()) || byNormalized.get(norm);
     if (!techId) {
       techId = norm;
       const { error: techErr } = await supabaseAdmin.from("technologies").upsert(
         {
           id: techId,
-          name: rawName,
+          name: cleanName,
           normalized_name: norm,
           is_visible: true,
         },
         { onConflict: "id" },
       );
       if (techErr) continue;
+
+      const createdRow: TechRow = {
+        id: techId,
+        name: cleanName,
+        normalized_name: norm,
+        color_override: null,
+        is_visible: true,
+        description: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      existingTechs.push(createdRow);
       byNormalized.set(norm, techId);
-      byName.set(rawName.toLowerCase(), techId);
+      byName.set(cleanName.toLowerCase(), techId);
     }
 
     if (!resolvedTechIds.includes(techId)) {
@@ -152,16 +558,45 @@ async function seedNewProjectTechnologies(
     }
   }
 
-  if (resolvedTechIds.length > 0) {
-    const ptRows = resolvedTechIds.map((tid, idx) => ({
+  const newPtRows = resolvedTechIds
+    .filter((tid) => !existingProjectTechIds.has(`${projectId}:${tid}`))
+    .map((tid, idx) => ({
       project_id: projectId,
       technology_id: tid,
-      sort_order: idx + 1,
+      sort_order: existingProjectTechIds.size + idx + 1,
     }));
+
+  if (newPtRows.length > 0) {
     await supabaseAdmin
       .from("project_technologies")
-      .upsert(ptRows, { onConflict: "project_id,technology_id" });
+      .upsert(newPtRows, { onConflict: "project_id,technology_id" });
+    for (const row of newPtRows) {
+      existingProjectTechIds.add(`${projectId}:${row.technology_id}`);
+    }
   }
+
+  const newPsRows = signals.matchedSkills
+    .filter((sk) => !existingProjectSkillIds.has(`${projectId}:${sk.id}`))
+    .map((sk, idx) => ({
+      project_id: projectId,
+      skill_id: sk.id,
+      relationship_type: "uses",
+      sort_order: existingProjectSkillIds.size + idx + 1,
+    }));
+
+  if (newPsRows.length > 0) {
+    await supabaseAdmin
+      .from("project_skills")
+      .upsert(newPsRows, { onConflict: "project_id,skill_id" });
+    for (const row of newPsRows) {
+      existingProjectSkillIds.add(`${projectId}:${row.skill_id}`);
+    }
+  }
+
+  return {
+    techsLinked: newPtRows.length,
+    skillsLinked: newPsRows.length,
+  };
 }
 
 async function handleSync(request: NextRequest) {
@@ -232,19 +667,38 @@ async function handleSync(request: NextRequest) {
     return true;
   });
 
-  const { data: existingProjects, error: fetchErr } = await supabaseAdmin
-    .from("projects")
-    .select("*");
+  // Load existing projects, skills, technologies, and join tables
+  const [projectsRes, skillsRes, techsRes, projTechRes, projSkillRes] = await Promise.all([
+    supabaseAdmin.from("projects").select("*"),
+    supabaseAdmin.from("skills").select("id, category_id, name, is_visible"),
+    supabaseAdmin.from("technologies").select("*"),
+    supabaseAdmin.from("project_technologies").select("project_id, technology_id"),
+    supabaseAdmin.from("project_skills").select("project_id, skill_id"),
+  ]);
 
-  if (fetchErr) {
+  if (projectsRes.error) {
     return NextResponse.json(
-      { success: false, error: `Failed to query existing projects: ${fetchErr.message}` },
+      {
+        success: false,
+        error: `Failed to query existing projects: ${projectsRes.error.message}`,
+      },
       { status: 500 },
     );
   }
 
-  const projectsList = (existingProjects || []) as ProjectRow[];
+  const projectsList = (projectsRes.data || []) as ProjectRow[];
+  const skillsList = (skillsRes.data || []) as SkillRow[];
+  const existingTechs = (techsRes.data || []) as TechRow[];
+
+  const existingProjectTechIds = new Set(
+    (projTechRes.data || []).map((r) => `${r.project_id}:${r.technology_id}`),
+  );
+  const existingProjectSkillIds = new Set(
+    (projSkillRes.data || []).map((r) => `${r.project_id}:${r.skill_id}`),
+  );
+
   const byGithubId = new Map<number, ProjectRow>();
+  const byGithubUrl = new Map<string, ProjectRow>();
   const usedIds = new Set<string>();
   let maxSortOrder = 0;
 
@@ -256,28 +710,54 @@ async function handleSync(request: NextRequest) {
     if (typeof proj.github_repo_id === "number") {
       byGithubId.set(proj.github_repo_id, proj);
     }
+    const normUrl = normalizeGithubUrl(proj.github);
+    if (normUrl) {
+      byGithubUrl.set(normUrl, proj);
+    }
+  }
+
+  // Enrich repos with /languages & /readme in small batches
+  const signalsList: EnrichedRepoSignals[] = [];
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < eligibleRepos.length; i += BATCH_SIZE) {
+    const batch = eligibleRepos.slice(i, i + BATCH_SIZE);
+    const batchSignals = await Promise.all(
+      batch.map((repo) =>
+        fetchRepoSignals(username, repo, githubToken, skillsList, existingTechs),
+      ),
+    );
+    signalsList.push(...batchSignals);
   }
 
   const nowIso = new Date().toISOString();
   const upsertPayloads: ProjectInsert[] = [];
-  const newlyCreatedRepos: { projectId: string; repo: GitHubRepo }[] = [];
+  const linkedTargets: { projectId: string; signals: EnrichedRepoSignals }[] = [];
   let createdCount = 0;
   let updatedCount = 0;
 
-  for (const repo of eligibleRepos) {
-    const existing = byGithubId.get(repo.id);
+  for (const signals of signalsList) {
+    const { repo, readmeSummary, inferredCategory } = signals;
+    const existing =
+      byGithubId.get(repo.id) || byGithubUrl.get(normalizeGithubUrl(repo.html_url));
     const liveUrl = repo.homepage?.trim() || null;
+    const bestSummary = repo.description?.trim() || readmeSummary || null;
 
     if (existing) {
-      // Preserve manual admin edits (case study detail, featured flag, category,
-      // custom name/full_title, status, is_published, sort_order, Tech City links).
+      const shouldUpgradeCategory =
+        !existing.category || GENERIC_CATEGORIES.has(existing.category.trim().toLowerCase());
+      const shouldUpgradeSummary =
+        !existing.summary || existing.summary.startsWith("GitHub repository:");
+
       upsertPayloads.push({
         id: existing.id,
         index: existing.index,
         name: existing.name,
         full_title: existing.full_title,
-        category: existing.category,
-        summary: repo.description?.trim() || existing.summary,
+        category: shouldUpgradeCategory ? inferredCategory : existing.category,
+        summary:
+          shouldUpgradeSummary && bestSummary
+            ? bestSummary
+            : repo.description?.trim() || existing.summary,
         featured: existing.featured,
         status: existing.status,
         visibility: repo.private ? "private" : "public",
@@ -291,6 +771,7 @@ async function handleSync(request: NextRequest) {
         github_synced_at: nowIso,
         updated_at: nowIso,
       });
+      linkedTargets.push({ projectId: existing.id, signals });
       updatedCount += 1;
     } else {
       const baseSlug = slugifyId(repo.name) || `repo-${repo.id}`;
@@ -301,17 +782,14 @@ async function handleSync(request: NextRequest) {
       usedIds.add(projectId);
 
       maxSortOrder += 1;
-      const category =
-        repo.language?.trim() || repo.topics?.[0]?.trim() || "Software";
-      const summary =
-        repo.description?.trim() || `GitHub repository: ${repo.name}`;
+      const summary = bestSummary || `GitHub repository: ${repo.name}`;
 
       upsertPayloads.push({
         id: projectId,
         index: String(maxSortOrder).padStart(2, "0"),
         name: repo.name,
         full_title: null,
-        category,
+        category: inferredCategory,
         summary,
         featured: false,
         status: null,
@@ -326,10 +804,13 @@ async function handleSync(request: NextRequest) {
         github_synced_at: nowIso,
         updated_at: nowIso,
       });
-      newlyCreatedRepos.push({ projectId, repo });
+      linkedTargets.push({ projectId, signals });
       createdCount += 1;
     }
   }
+
+  let totalTechLinksAdded = 0;
+  let totalSkillLinksAdded = 0;
 
   if (upsertPayloads.length > 0) {
     const { error: upsertErr } = await supabaseAdmin
@@ -343,8 +824,17 @@ async function handleSync(request: NextRequest) {
       );
     }
 
-    for (const item of newlyCreatedRepos) {
-      await seedNewProjectTechnologies(supabaseAdmin, item.projectId, item.repo);
+    for (const target of linkedTargets) {
+      const res = await linkProjectTechnologiesAndSkills(
+        supabaseAdmin,
+        target.projectId,
+        target.signals,
+        existingTechs,
+        existingProjectTechIds,
+        existingProjectSkillIds,
+      );
+      totalTechLinksAdded += res.techsLinked;
+      totalSkillLinksAdded += res.skillsLinked;
     }
   }
 
@@ -354,6 +844,8 @@ async function handleSync(request: NextRequest) {
     synced: upsertPayloads.length,
     created: createdCount,
     updated: updatedCount,
+    techLinksAdded: totalTechLinksAdded,
+    skillLinksAdded: totalSkillLinksAdded,
     skipped: repos.length - eligibleRepos.length,
     syncedAt: nowIso,
   });

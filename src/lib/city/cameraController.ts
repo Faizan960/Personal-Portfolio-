@@ -17,8 +17,8 @@ export interface CameraState {
 const MIN_PHI = 0.32;
 const MAX_PHI = 1.44;
 const MIN_DIST = 11;
-const MAX_DIST = 48;
-const OVERVIEW_DIST = 31;
+const MAX_DIST = 62;
+const OVERVIEW_DIST = 37;
 const OVERVIEW_PHI = 0.96;
 
 export function clamp(val: number, min: number, max: number): number {

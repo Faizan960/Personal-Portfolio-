@@ -3,19 +3,21 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * Computes stable, collision-free 3D positions for:
  *   • Central HQ at (0, 0, 0)
- *   • Districts in a balanced ring around HQ with dynamic radius scaling
+ *   • Districts in a generous, well-separated ring around HQ
  *   • Skill towers arranged inside each district with guaranteed clearance
- *   • Floating project landmarks near verified connections + collision repulsion
+ *   • Floating project landmarks weighted above linked Skill Towers + 3D repulsion
+ *     across 4 staggered elevation tiers
  *   • Orbiting technology satellites anchored around their primary project
- *   • Optional manual overrides (`overrides`) supported for future CMS controls
+ *   • Optional manual overrides (`overrides`) supported for CMS controls
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import type { CityGraph, CityNode, CityPositionOverride } from "./types";
 
-const HQ_CLEARANCE_RADIUS = 4.6;
-const MIN_SKILL_SPACING = 1.9;
-const MIN_PROJECT_SPACING = 4.4;
+const HQ_CLEARANCE_RADIUS = 6.4;
+const MIN_SKILL_SPACING = 2.05;
+const MIN_PROJECT_SPACING = 5.8;
+const ELEVATION_TIERS = [5.6, 7.2, 8.8, 10.4] as const;
 
 export function computeDeterministicCityLayout(
   graph: CityGraph,
@@ -33,10 +35,9 @@ export function computeDeterministicCityLayout(
     hq.position = { x: ov?.x ?? 0, y: ov?.y ?? 0, z: ov?.z ?? 0 };
   }
 
-  // 2. Districts arranged evenly around HQ
+  // 2. Districts arranged evenly around HQ (~40% wider spacing for clear breathing room)
   const districtCount = Math.max(1, districts.length);
-  // Scale ring radius if there are many districts so platforms stay well-separated
-  const districtRingRadius = Math.max(11.2, districtCount * 2.25);
+  const districtRingRadius = Math.max(15.8, districtCount * 3.15);
 
   districts.forEach((d, idx) => {
     const angle = (idx * Math.PI * 2) / districtCount + 0.32;
@@ -49,8 +50,8 @@ export function computeDeterministicCityLayout(
 
     // Guarantee non-overlapping skill tower ring inside district
     const skillOrbitR =
-      k <= 1 ? 0 : Math.max(1.55, (k * MIN_SKILL_SPACING) / (Math.PI * 2));
-    d.platformRadius = Math.max(2.7, skillOrbitR + 1.35);
+      k <= 1 ? 0 : Math.max(1.75, (k * MIN_SKILL_SPACING) / (Math.PI * 2));
+    d.platformRadius = Math.max(2.9, skillOrbitR + 1.45);
 
     const ov = overrides?.[d.id];
     d.position = {
@@ -81,13 +82,13 @@ export function computeDeterministicCityLayout(
   });
 
   // 3. Floating Project Landmarks
-  // Position each project near the centroid of its verified skill/district connections,
-  // or in an open quadrant if anchored only to HQ (e.g., Niyyah.app).
+  // Position each project above the weighted centroid of its linked Skill Towers
+  // (falling back to connected districts or an open radial corridor if HQ-only).
   let hqAnchoredCount = 0;
 
   projects.forEach((p, idx) => {
     const ov = overrides?.[p.id];
-    const baseElevation = 6.2 + (idx % 2) * 1.4;
+    const baseElevation = ELEVATION_TIERS[idx % ELEVATION_TIERS.length]!;
 
     if (ov) {
       p.position = { x: ov.x, y: ov.y ?? baseElevation, z: ov.z };
@@ -95,35 +96,45 @@ export function computeDeterministicCityLayout(
     }
 
     const neighborIds = Array.from(graph.adjacency.get(p.id) || []);
-    const anchorNodes: CityNode[] = [];
+    const skillAnchors: CityNode[] = [];
+    const districtAnchors: CityNode[] = [];
 
     for (const nid of neighborIds) {
       const nb = graph.nodeMap.get(nid);
-      if (nb && (nb.type === "skill" || nb.type === "district")) {
-        anchorNodes.push(nb);
-      }
+      if (!nb) continue;
+      if (nb.type === "skill") skillAnchors.push(nb);
+      else if (nb.type === "district") districtAnchors.push(nb);
     }
 
-    if (anchorNodes.length > 0) {
-      let sx = 0;
-      let sz = 0;
-      for (const a of anchorNodes) {
-        sx += a.position.x;
-        sz += a.position.z;
+    if (skillAnchors.length > 0 || districtAnchors.length > 0) {
+      let wx = 0;
+      let wz = 0;
+      let totalWeight = 0;
+
+      for (const s of skillAnchors) {
+        wx += s.position.x * 2.0;
+        wz += s.position.z * 2.0;
+        totalWeight += 2.0;
       }
-      const cx = sx / anchorNodes.length;
-      const cz = sz / anchorNodes.length;
-      // Pull slightly inward toward the inner skyline so beams sweep cleanly
+      for (const d of districtAnchors) {
+        const dWeight = skillAnchors.length > 0 ? 0.65 : 1.5;
+        wx += d.position.x * dWeight;
+        wz += d.position.z * dWeight;
+        totalWeight += dWeight;
+      }
+
+      const cx = wx / totalWeight;
+      const cz = wz / totalWeight;
       p.position = {
-        x: cx * 0.88,
+        x: cx * 0.96,
         y: baseElevation,
-        z: cz * 0.88,
+        z: cz * 0.96,
       };
     } else {
       // Anchor at a clear radial corridor between districts (no overlap with HQ)
-      const angle = (hqAnchoredCount * Math.PI * 2) / Math.max(2, districtCount) - 0.35;
+      const angle = (hqAnchoredCount * Math.PI * 2) / Math.max(3, districtCount) - 0.35;
       hqAnchoredCount += 1;
-      const r = 7.4;
+      const r = 9.8;
       p.position = {
         x: Math.sin(angle) * r,
         y: baseElevation,
@@ -132,8 +143,8 @@ export function computeDeterministicCityLayout(
     }
   });
 
-  // Iterative collision resolution for floating project landmarks & HQ clearance
-  for (let iter = 0; iter < 60; iter++) {
+  // Iterative 3D minimum-separation repulsion pass & HQ clearance
+  for (let iter = 0; iter < 75; iter++) {
     for (let i = 0; i < projects.length; i++) {
       const a = projects[i]!;
       if (overrides?.[a.id]) continue;
@@ -146,18 +157,24 @@ export function computeDeterministicCityLayout(
         a.position.z = Math.cos(pushAngle) * HQ_CLEARANCE_RADIUS;
       }
 
-      // Repel overlapping project landmarks
+      // Repel overlapping project landmarks in 3D space
       for (let j = i + 1; j < projects.length; j++) {
         const b = projects[j]!;
         const dx = a.position.x - b.position.x;
+        const dy = a.position.y - b.position.y;
         const dz = a.position.z - b.position.z;
-        const dist = Math.hypot(dx, dz);
+        const dist3D = Math.hypot(dx, dy * 0.6, dz);
+        const horizDist = Math.hypot(dx, dz);
 
-        if (dist < MIN_PROJECT_SPACING) {
-          const safeDist = dist > 0.001 ? dist : 0.001;
-          const push = ((MIN_PROJECT_SPACING - safeDist) * 0.28) / safeDist;
-          const px = (dist > 0.001 ? dx : Math.cos(i + j)) * push;
-          const pz = (dist > 0.001 ? dz : Math.sin(i + j)) * push;
+        if (dist3D < MIN_PROJECT_SPACING || horizDist < MIN_PROJECT_SPACING * 0.72) {
+          const safeHoriz = horizDist > 0.001 ? horizDist : 0.001;
+          const deficit = Math.max(
+            MIN_PROJECT_SPACING - dist3D,
+            MIN_PROJECT_SPACING * 0.72 - horizDist
+          );
+          const push = (deficit * 0.32) / safeHoriz;
+          const px = (horizDist > 0.001 ? dx : Math.cos(i + j * 1.3)) * push;
+          const pz = (horizDist > 0.001 ? dz : Math.sin(i + j * 1.3)) * push;
           a.position.x += px;
           a.position.z += pz;
           if (!overrides?.[b.id]) {
@@ -181,11 +198,10 @@ export function computeDeterministicCityLayout(
       const currentIdx = techOrbitCounts.get(parentProj.id) || 0;
       techOrbitCounts.set(parentProj.id, currentIdx + 1);
 
-      // Count total techs anchored to this parent for even angular spacing
       const siblings = techs.filter((x) => x.primaryProjectId === parentProj.id).length;
       const angle = (currentIdx * Math.PI * 2) / Math.max(1, siblings) + 0.85;
-      const orbitR = 1.95;
-      const yOff = 0.55 + (currentIdx % 2) * 0.35;
+      const orbitR = 1.65;
+      const yOff = 0.45 + (currentIdx % 2) * 0.3;
 
       t.orbitAngle = angle;
       t.orbitRadius = orbitR;
