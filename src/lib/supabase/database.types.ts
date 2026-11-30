@@ -711,6 +711,8 @@ export type Database = {
           featured: boolean
           full_title: string | null
           github: string | null
+          github_repo_id: number | null
+          github_synced_at: string | null
           id: string
           image: string | null
           index: string | null
@@ -730,6 +732,8 @@ export type Database = {
           featured?: boolean
           full_title?: string | null
           github?: string | null
+          github_repo_id?: number | null
+          github_synced_at?: string | null
           id: string
           image?: string | null
           index?: string | null
@@ -749,6 +753,8 @@ export type Database = {
           featured?: boolean
           full_title?: string | null
           github?: string | null
+          github_repo_id?: number | null
+          github_synced_at?: string | null
           id?: string
           image?: string | null
           index?: string | null

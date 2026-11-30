@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
 import { SaveIndicator } from "@/components/admin/ui/SaveIndicator";
+import { getSupabaseClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/cn";
 
 export default function ProjectsListPage() {
@@ -16,6 +17,7 @@ export default function ProjectsListPage() {
     saveProjectAndSync,
     saveProjectsOrderAndSync,
     deleteProjectAndSync,
+    refreshFromRemote,
     isSaving,
     lastSaved,
     syncError,
@@ -27,6 +29,11 @@ export default function ProjectsListPage() {
   const [publishFilter, setPublishFilter] = useState<string>("all");
   const [deleteTarget, setDeleteTarget] = useState<MutableProject | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [isSyncingGithub, setIsSyncingGithub] = useState(false);
+  const [githubSyncStatus, setGithubSyncStatus] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -125,6 +132,63 @@ export default function ProjectsListPage() {
     const res = await deleteProjectAndSync(deleteTarget.id);
     if (res.success) showToast(`Deleted "${deleteTarget.name}".`);
     setDeleteTarget(null);
+  };
+
+  const handleGithubSync = async () => {
+    setIsSyncingGithub(true);
+    setGithubSyncStatus(null);
+
+    try {
+      const supabase = getSupabaseClient();
+      const sessionRes = supabase ? await supabase.auth.getSession() : null;
+      const accessToken = sessionRes?.data.session?.access_token;
+
+      if (!accessToken) {
+        setGithubSyncStatus({
+          type: "error",
+          message: "Sign in as an authenticated admin to sync repositories from GitHub.",
+        });
+        return;
+      }
+
+      const response = await fetch("/api/github/sync", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+
+      const payload = (await response.json()) as {
+        success?: boolean;
+        synced?: number;
+        created?: number;
+        updated?: number;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.success) {
+        setGithubSyncStatus({
+          type: "error",
+          message: payload.error || `GitHub sync failed (HTTP ${response.status}).`,
+        });
+        return;
+      }
+
+      await refreshFromRemote();
+      const summaryMessage = `Synced ${payload.synced ?? 0} repositories (${payload.created ?? 0} new, ${payload.updated ?? 0} updated).`;
+      setGithubSyncStatus({
+        type: "success",
+        message: summaryMessage,
+      });
+      showToast(summaryMessage);
+    } catch (err) {
+      setGithubSyncStatus({
+        type: "error",
+        message: err instanceof Error ? err.message : "Failed to sync from GitHub.",
+      });
+    } finally {
+      setIsSyncingGithub(false);
+    }
   };
 
   const columns: Column<MutableProject>[] = [
@@ -311,8 +375,16 @@ export default function ProjectsListPage() {
         title="Projects"
         description="Manage portfolio projects, case studies, skills links, repository transparency, and public visibility."
         action={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <SaveIndicator isSaving={isSaving} lastSaved={lastSaved} />
+            <button
+              type="button"
+              onClick={handleGithubSync}
+              disabled={isSyncingGithub}
+              className="rounded-[var(--radius-control)] border border-[var(--hairline)] bg-[var(--color-surface-2)] px-4 py-2 text-small font-medium text-[var(--color-text)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSyncingGithub ? "Syncing..." : "Sync from GitHub"}
+            </button>
             <Link
               href="/admin/projects/edit/"
               className="rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 py-2 text-small font-medium text-[var(--color-void)] hover:opacity-90 transition-opacity"
@@ -322,6 +394,29 @@ export default function ProjectsListPage() {
           </div>
         }
       />
+
+      {githubSyncStatus && (
+        <div
+          className={cn(
+            "flex items-center justify-between gap-3 rounded-[var(--radius-panel)] border px-4 py-2.5 text-small",
+            githubSyncStatus.type === "success"
+              ? "border-[var(--color-live)]/30 bg-[var(--color-live)]/10 text-[var(--color-live)]"
+              : "border-red-500/30 bg-red-500/10 text-red-200",
+          )}
+        >
+          <span>
+            {githubSyncStatus.type === "success" ? "✓ " : "✕ "}
+            {githubSyncStatus.message}
+          </span>
+          <button
+            type="button"
+            onClick={() => setGithubSyncStatus(null)}
+            className="text-micro font-mono opacity-75 hover:opacity-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {toast && (
         <div className="rounded-[var(--radius-panel)] border border-[var(--color-live)]/30 bg-[var(--color-live)]/10 px-4 py-2.5 text-small text-[var(--color-live)]">

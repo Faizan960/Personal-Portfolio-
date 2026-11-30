@@ -234,3 +234,18 @@ final visible state instead.
 
 With JavaScript disabled, a `<noscript>` rule forces all `[data-reveal]` elements visible, so
 the page is fully readable.
+
+## GitHub Project Synchronization
+
+Public GitHub repositories can be synchronized into the Supabase `projects` table either on demand from `/admin/projects` (**Sync from GitHub**) or automatically every 6 hours via Vercel Cron (`vercel.json` -> `/api/github/sync`).
+
+Configure the following environment variables in `.env.local` (for local development) and in Vercel Project Settings:
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `GITHUB_TOKEN` | Yes | Fine-grained GitHub PAT with **Metadata: Read-only** permission. |
+| `GITHUB_USERNAME` | No | GitHub username to query (defaults to `Faizan960`). |
+| `GITHUB_SYNC_TOPIC` | No | Optional repository topic filter; when set, only repos with this topic are imported. |
+| `CRON_SECRET` | Yes | Bearer secret used by Vercel Cron to authenticate `/api/github/sync`. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key used server-side for cron/admin upserts and token verification. |
+

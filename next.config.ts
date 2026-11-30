@@ -1,16 +1,14 @@
 import type { NextConfig } from "next";
 
 /**
- * Static export so the portfolio can be hosted anywhere — Vercel, Netlify,
- * GitHub Pages, or any plain static host. No server runtime required.
+ * Next.js configuration supporting both static pages and server API routes
+ * (e.g. /api/github/sync for admin & scheduled Vercel Cron sync).
  */
 const nextConfig: NextConfig = {
-  output: "export",
   images: {
-    // `next/image` optimisation needs a server; static export uses the raw files.
     unoptimized: true,
   },
-  // Emits `/about/index.html` style paths, which every static host understands.
+  // Emits `/about/index.html` style paths for clean routing.
   trailingSlash: true,
   reactStrictMode: true,
 };
