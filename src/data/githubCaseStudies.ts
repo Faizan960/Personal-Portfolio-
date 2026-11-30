@@ -548,6 +548,37 @@ const GENERIC_CATEGORY_SET = new Set([
 ]);
 
 /**
+ * Returns a canonical deduplication key for a project so seeded baseline rows
+ * (e.g. `gramcare`, `niyyah-app`, `deepfake-detection`, `collab-notes`) and
+ * synced GitHub rows (e.g. `gramcare-ai-vbyld-2027`, `gramcare-ai`,
+ * `niyyah-app-1298303842`, `deepfakedetection`, `collab-notes-1067104054`)
+ * collapse cleanly into a single project entry.
+ */
+export function getCanonicalProjectKey(
+  project: Pick<MutableProject, "id" | "name" | "github">,
+): string {
+  const idNorm = normalizeKey(project.id).replace(/-\d+$/, "");
+  const nameNorm = normalizeKey(project.name);
+  const urlNorm = project.github
+    ? normalizeKey(project.github.split("/").pop() || "")
+    : "";
+
+  const candidates = [idNorm, nameNorm, urlNorm];
+  for (const c of candidates) {
+    if (c === "gramcare" || c === "gramcare-ai-vbyld-2027" || c === "gramcare-ai") {
+      return "gramcare";
+    }
+    if (c === "niyyah-app") return "niyyah-app";
+    if (c === "deepfake-detection" || c === "deepfakedetection") {
+      return "deepfake-detection";
+    }
+    if (c === "collab-notes") return "collab-notes";
+  }
+
+  return idNorm || nameNorm;
+}
+
+/**
  * Enriches a project with its grounded GitHub case study when its own summary,
  * category, tech stack, or detail fields are still unpopulated / generic.
  * Never overwrites custom admin-written case studies.

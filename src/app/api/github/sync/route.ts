@@ -886,7 +886,10 @@ async function handleSync(request: NextRequest) {
 
   const eligibleRepos = repos.filter((repo) => {
     if (repo.fork || repo.archived || repo.private) return false;
-    if (repo.name.toLowerCase().includes("personal-portfolio-")) return false;
+    const lowerName = repo.name.toLowerCase();
+    if (lowerName.includes("personal-portfolio-")) return false;
+    if (lowerName === username.toLowerCase()) return false;
+    if (lowerName === "gramcare-ai") return false;
     if (topicFilter) {
       const topics = (repo.topics || []).map((t) => t.toLowerCase());
       if (!topics.includes(topicFilter)) return false;

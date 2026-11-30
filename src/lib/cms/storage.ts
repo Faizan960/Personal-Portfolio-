@@ -4,9 +4,13 @@
  */
 
 import { portfolioData } from "@/data/portfolio";
-import { enrichProjectWithGitHubCaseStudy } from "@/data/githubCaseStudies";
+import {
+  enrichProjectWithGitHubCaseStudy,
+  getCanonicalProjectKey,
+} from "@/data/githubCaseStudies";
 import type {
   HomepageSectionId,
+  MutableProject,
   MutableTechnology,
   PortfolioDraft,
   SectionsConfig,
@@ -385,38 +389,64 @@ export function sanitizeDraft(draft: PortfolioDraft): PortfolioDraft {
       }))
       : baseline.skills,
     projects: Array.isArray(draft.projects)
-      ? draft.projects.map((p) =>
-          enrichProjectWithGitHubCaseStudy({
-            ...p,
-            tech: Array.isArray(p.tech) ? [...p.tech] : [],
-            skillIds: Array.isArray(p.skillIds)
-              ? [...p.skillIds]
-              : BASELINE_PROJECT_SKILLS[p.id]
-                ? [...BASELINE_PROJECT_SKILLS[p.id]!]
-                : [],
-            isPublished: p.isPublished ?? true,
-            detail: {
-              problem: p.detail?.problem ?? null,
-              solution: p.detail?.solution ?? null,
-              contribution: p.detail?.contribution ?? null,
-              features: Array.isArray(p.detail?.features) ? [...p.detail.features] : [],
-              architecture: Array.isArray(p.detail?.architecture)
-                ? [...p.detail.architecture]
-                : [],
-              challenges: Array.isArray(p.detail?.challenges) ? [...p.detail.challenges] : [],
-              lessons: Array.isArray(p.detail?.lessons) ? [...p.detail.lessons] : [],
-              futureScope: Array.isArray(p.detail?.futureScope)
-                ? [...p.detail.futureScope]
-                : [],
-              screenshots: Array.isArray(p.detail?.screenshots)
-                ? p.detail.screenshots.map((s) => ({ ...s }))
-                : [],
-              reservedSections: Array.isArray(p.detail?.reservedSections)
-                ? p.detail.reservedSections.map((r) => ({ ...r }))
-                : [],
-            },
-          })
-        )
+      ? (() => {
+          const deduped: MutableProject[] = [];
+          const indexByKey = new Map<string, number>();
+
+          for (const p of draft.projects) {
+            const enriched = enrichProjectWithGitHubCaseStudy({
+              ...p,
+              tech: Array.isArray(p.tech) ? [...p.tech] : [],
+              skillIds: Array.isArray(p.skillIds)
+                ? [...p.skillIds]
+                : BASELINE_PROJECT_SKILLS[p.id]
+                  ? [...BASELINE_PROJECT_SKILLS[p.id]!]
+                  : [],
+              isPublished: p.isPublished ?? true,
+              detail: {
+                problem: p.detail?.problem ?? null,
+                solution: p.detail?.solution ?? null,
+                contribution: p.detail?.contribution ?? null,
+                features: Array.isArray(p.detail?.features) ? [...p.detail.features] : [],
+                architecture: Array.isArray(p.detail?.architecture)
+                  ? [...p.detail.architecture]
+                  : [],
+                challenges: Array.isArray(p.detail?.challenges) ? [...p.detail.challenges] : [],
+                lessons: Array.isArray(p.detail?.lessons) ? [...p.detail.lessons] : [],
+                futureScope: Array.isArray(p.detail?.futureScope)
+                  ? [...p.detail.futureScope]
+                  : [],
+                screenshots: Array.isArray(p.detail?.screenshots)
+                  ? p.detail.screenshots.map((s) => ({ ...s }))
+                  : [],
+                reservedSections: Array.isArray(p.detail?.reservedSections)
+                  ? p.detail.reservedSections.map((r) => ({ ...r }))
+                  : [],
+              },
+            });
+
+            const key = getCanonicalProjectKey(enriched);
+            const existingIdx = indexByKey.get(key);
+            if (existingIdx === undefined) {
+              indexByKey.set(key, deduped.length);
+              deduped.push(enriched);
+            } else {
+              const prev = deduped[existingIdx]!;
+              deduped[existingIdx] = {
+                ...prev,
+                featured: prev.featured || enriched.featured,
+                github: prev.github ?? enriched.github,
+                liveUrl: prev.liveUrl ?? enriched.liveUrl,
+                tech: Array.from(new Set([...prev.tech, ...enriched.tech])),
+                skillIds: Array.from(
+                  new Set([...(prev.skillIds || []), ...(enriched.skillIds || [])]),
+                ),
+              };
+            }
+          }
+
+          return deduped;
+        })()
       : baseline.projects,
     technologies: Array.isArray(draft.technologies)
       ? draft.technologies.map((t) => ({ ...t }))
