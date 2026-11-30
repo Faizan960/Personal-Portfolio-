@@ -4,6 +4,7 @@
  */
 
 import { portfolioData } from "@/data/portfolio";
+import { enrichProjectWithGitHubCaseStudy } from "@/data/githubCaseStudies";
 import type {
   HomepageSectionId,
   MutableTechnology,
@@ -384,36 +385,38 @@ export function sanitizeDraft(draft: PortfolioDraft): PortfolioDraft {
       }))
       : baseline.skills,
     projects: Array.isArray(draft.projects)
-      ? draft.projects.map((p) => ({
-        ...p,
-        tech: Array.isArray(p.tech) ? [...p.tech] : [],
-        skillIds: Array.isArray(p.skillIds)
-          ? [...p.skillIds]
-          : BASELINE_PROJECT_SKILLS[p.id]
-            ? [...BASELINE_PROJECT_SKILLS[p.id]!]
-            : [],
-        isPublished: p.isPublished ?? true,
-        detail: {
-          problem: p.detail?.problem ?? null,
-          solution: p.detail?.solution ?? null,
-          contribution: p.detail?.contribution ?? null,
-          features: Array.isArray(p.detail?.features) ? [...p.detail.features] : [],
-          architecture: Array.isArray(p.detail?.architecture)
-            ? [...p.detail.architecture]
-            : [],
-          challenges: Array.isArray(p.detail?.challenges) ? [...p.detail.challenges] : [],
-          lessons: Array.isArray(p.detail?.lessons) ? [...p.detail.lessons] : [],
-          futureScope: Array.isArray(p.detail?.futureScope)
-            ? [...p.detail.futureScope]
-            : [],
-          screenshots: Array.isArray(p.detail?.screenshots)
-            ? p.detail.screenshots.map((s) => ({ ...s }))
-            : [],
-          reservedSections: Array.isArray(p.detail?.reservedSections)
-            ? p.detail.reservedSections.map((r) => ({ ...r }))
-            : [],
-        },
-      }))
+      ? draft.projects.map((p) =>
+          enrichProjectWithGitHubCaseStudy({
+            ...p,
+            tech: Array.isArray(p.tech) ? [...p.tech] : [],
+            skillIds: Array.isArray(p.skillIds)
+              ? [...p.skillIds]
+              : BASELINE_PROJECT_SKILLS[p.id]
+                ? [...BASELINE_PROJECT_SKILLS[p.id]!]
+                : [],
+            isPublished: p.isPublished ?? true,
+            detail: {
+              problem: p.detail?.problem ?? null,
+              solution: p.detail?.solution ?? null,
+              contribution: p.detail?.contribution ?? null,
+              features: Array.isArray(p.detail?.features) ? [...p.detail.features] : [],
+              architecture: Array.isArray(p.detail?.architecture)
+                ? [...p.detail.architecture]
+                : [],
+              challenges: Array.isArray(p.detail?.challenges) ? [...p.detail.challenges] : [],
+              lessons: Array.isArray(p.detail?.lessons) ? [...p.detail.lessons] : [],
+              futureScope: Array.isArray(p.detail?.futureScope)
+                ? [...p.detail.futureScope]
+                : [],
+              screenshots: Array.isArray(p.detail?.screenshots)
+                ? p.detail.screenshots.map((s) => ({ ...s }))
+                : [],
+              reservedSections: Array.isArray(p.detail?.reservedSections)
+                ? p.detail.reservedSections.map((r) => ({ ...r }))
+                : [],
+            },
+          })
+        )
       : baseline.projects,
     technologies: Array.isArray(draft.technologies)
       ? draft.technologies.map((t) => ({ ...t }))

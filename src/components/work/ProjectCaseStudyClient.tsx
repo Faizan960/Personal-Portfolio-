@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePublicPortfolio } from "@/lib/portfolio/publicContext";
+import { enrichProjectWithGitHubCaseStudy } from "@/data/githubCaseStudies";
 import type { MutableProject } from "@/lib/cms/types";
 import { Chip } from "@/components/primitives/Chip";
 import { GlassPanel } from "@/components/primitives/GlassPanel";
@@ -115,7 +116,7 @@ export function ProjectCaseStudyClient({
       matched.detail.architecture.length > 0 ||
       ((matched.detail.problem !== null || matched.detail.solution !== null) &&
         !matched.detail.reservedSections.some((r) => r.body === null)));
-  const project = matched
+  const rawProject = matched
     ? matchedHasDetail || !fallbackProject
       ? matched
       : {
@@ -130,6 +131,7 @@ export function ProjectCaseStudyClient({
           detail: fallbackProject.detail,
         }
     : fallbackProject ?? null;
+  const project = rawProject ? enrichProjectWithGitHubCaseStudy(rawProject) : null;
 
   if (!project) {
     return (
