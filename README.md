@@ -248,4 +248,5 @@ Configure the following environment variables in `.env.local` (for local develop
 | `GITHUB_SYNC_TOPIC` | No | Optional repository topic filter; when set, only repos with this topic are imported. |
 | `CRON_SECRET` | Yes | Bearer secret used by Vercel Cron to authenticate `/api/github/sync`. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key used server-side for cron/admin upserts and token verification. |
+| `NEXT_PUBLIC_SITE_URL` | No | Canonical site origin (e.g. `http://localhost:3000` locally, or your deployed domain in production) used for auth/password-reset redirects. |
 

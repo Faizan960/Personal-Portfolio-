@@ -38,36 +38,74 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    // Surface explicit Supabase error query/hash parameters (e.g. expired link)
-    if (typeof window !== "undefined") {
-      const searchParams = new URLSearchParams(window.location.search);
-      const hashParams = new URLSearchParams(
-        window.location.hash.replace(/^#/, ""),
-      );
-      const linkError =
-        searchParams.get("error_description") ||
-        hashParams.get("error_description") ||
-        searchParams.get("error") ||
-        hashParams.get("error");
-      if (linkError) {
-        setErrorMsg(linkError);
-        setState("invalid");
-        return;
-      }
-    }
+    let isCancelled = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (event, session) => {
+        if (isCancelled) return;
         if (event === "PASSWORD_RECOVERY" || (event === "SIGNED_IN" && session)) {
+          if (fallbackTimer) clearTimeout(fallbackTimer);
           setState("ready");
         }
       },
     );
 
-    // Also inspect current session in case token exchange completed on mount
-    supabase.auth
-      .getSession()
-      .then(({ data, error }) => {
+    async function verifyRecoverySession() {
+      // 1. Surface explicit Supabase error query/hash parameters (e.g. otp_expired)
+      if (typeof window !== "undefined") {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(
+          window.location.hash.replace(/^#/, ""),
+        );
+        const errorCode =
+          searchParams.get("error_code") || hashParams.get("error_code");
+        const errorDescription =
+          searchParams.get("error_description") ||
+          hashParams.get("error_description");
+        const errorParam = searchParams.get("error") || hashParams.get("error");
+
+        if (errorCode || errorDescription || errorParam) {
+          if (!isCancelled) {
+            if (errorCode === "otp_expired" || errorParam === "access_denied") {
+              setErrorMsg(
+                "This password reset link is invalid or has expired. Please request a new reset link.",
+              );
+            } else {
+              setErrorMsg(
+                errorDescription ||
+                  "This password reset link is invalid or has expired. Please request a new reset link.",
+              );
+            }
+            setState("invalid");
+          }
+          return;
+        }
+
+        // 2. Handle PKCE recovery callback (?code=...) explicitly
+        const pkceCode = searchParams.get("code");
+        if (pkceCode) {
+          const { data: exchangeData, error: exchangeError } =
+            await supabase!.auth.exchangeCodeForSession(pkceCode);
+          if (isCancelled) return;
+          if (exchangeError) {
+            setErrorMsg(
+              "This password reset link is invalid or has expired. Please request a new reset link.",
+            );
+            setState("invalid");
+            return;
+          }
+          if (exchangeData.session) {
+            setState("ready");
+            return;
+          }
+        }
+      }
+
+      // 3. Inspect current session (covers hash-fragment #access_token=... recovery)
+      try {
+        const { data, error } = await supabase!.auth.getSession();
+        if (isCancelled) return;
         if (error) {
           setErrorMsg(error.message);
           setState("invalid");
@@ -77,16 +115,24 @@ export default function ResetPasswordPage() {
           setState("ready");
         } else {
           // Wait briefly for hash/PKCE recovery exchange before marking invalid
-          setTimeout(() => {
-            setState((prev) => (prev === "checking" ? "invalid" : prev));
+          fallbackTimer = setTimeout(() => {
+            if (!isCancelled) {
+              setState((prev) => (prev === "checking" ? "invalid" : prev));
+            }
           }, 1500);
         }
-      })
-      .catch(() => {
-        setState("invalid");
-      });
+      } catch {
+        if (!isCancelled) {
+          setState("invalid");
+        }
+      }
+    }
+
+    void verifyRecoverySession();
 
     return () => {
+      isCancelled = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       authListener.subscription.unsubscribe();
     };
   }, [supabaseConfigured]);
