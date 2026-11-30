@@ -417,11 +417,11 @@ export const projects: readonly Project[] = [
     id: "niyyah-app",
     index: "02",
     name: "Niyyah.app",
-    fullTitle: null,
+    fullTitle: "Niyyah — Intentional Muslim Living & Prayer Lock Companion",
     category: "Mobile / Android",
     summary:
-      "A Kotlin-based application project focused on building a dedicated mobile experience.",
-    tech: ["Kotlin"],
+      "A Kotlin-based Android companion that gently blocks distracting apps during Islamic prayer windows and unlocks them once prayer is verified, alongside prayer times, Qibla direction, Quran, and Hadith & Azkar.",
+    tech: ["Kotlin", "Android", "TypeScript"],
     featured: false,
     /** The repository README states the project is in active development. */
     status: "in-development",
@@ -429,17 +429,40 @@ export const projects: readonly Project[] = [
     github: "https://github.com/Faizan960/Niyyah.app",
     liveUrl: null,
     image: null,
-    detail: { ...NO_DETAIL },
+    detail: {
+      ...NO_DETAIL,
+      problem:
+        "Digital distractions and habitual app usage can pull attention away during daily Islamic prayer windows.",
+      solution:
+        "Provide a calm Android companion (formerly SalahLock) that blocks selected distracting apps during prayer windows—including a 5-minute pre-prayer buffer—and lifts the lock immediately after prayer verification.",
+      features: [
+        "App blocking during prayer windows with per-prayer and Jumu'ah overrides plus a 5-minute pre-prayer buffer",
+        "Full-screen lock overlay with immediate unlock upon prayer verification",
+        "Unified prayer verification supporting voice speech recognition (with fuzzy matching) and typing confirmation",
+        "Temporary pause option for travel or illness and a rate-limited emergency override",
+        "GPS-based prayer times with offline caching, Qibla direction, Quran reader, Hadith & Azkar library, and streaks",
+      ],
+      architecture: [
+        "Native Android application written in Kotlin (`app/` module, Gradle Kotlin DSL `build.gradle.kts`)",
+        "Companion Cloudflare Worker / TypeScript backend configuration (`cloudflare/`)",
+        "Local offline caching for GPS-based prayer times and spiritual reflection records",
+      ],
+      contribution:
+        "Designed and actively developing the Android app, prayer-lock verification flow, and supporting services at github.com/Faizan960/Niyyah.app.",
+      futureScope: [
+        "Finalize production-readiness preparation for the first public Google Play release",
+      ],
+    },
   },
   {
     id: "deepfake-detection",
     index: "03",
     name: "Deepfake Detection",
-    fullTitle: null,
+    fullTitle: "DeepShield AI — Deepfake Detection System",
     category: "AI / Machine Learning",
     summary:
-      "A Python-based deepfake detection project exploring AI-driven media authenticity.",
-    tech: ["Python"],
+      "A Python and TypeScript deepfake detection system combining neural network analysis with forensic techniques and heatmap visualizations to identify AI-generated fake images.",
+    tech: ["Python", "TypeScript", "Next.js", "React"],
     featured: false,
     /** TODO: status not stated. Left null so nothing is implied. */
     status: null,
@@ -447,16 +470,34 @@ export const projects: readonly Project[] = [
     github: "https://github.com/Faizan960/Deepfakedetection",
     liveUrl: null,
     image: null,
-    detail: { ...NO_DETAIL },
+    detail: {
+      ...NO_DETAIL,
+      problem:
+        "Advancements in GANs and generative AI make realistic fake images increasingly accessible, threatening personal privacy, information security, and trust in digital media.",
+      solution:
+        "Combine deep learning neural network analysis with forensic analysis techniques and explainable AI heatmap visualizations to classify uploaded images as real or AI-generated.",
+      features: [
+        "Image upload and analysis pipeline to classify real versus AI-generated media",
+        "Explainable AI heatmap visualizations highlighting manipulated regions",
+        "Forensic analysis combined with neural network inference",
+      ],
+      architecture: [
+        "Frontend built with Next.js + React + TypeScript for image upload and heatmap visualization",
+        "Python backend & inference runner (`run.py`, `Code/`) communicating over HTTP/REST API",
+      ],
+      contribution:
+        "Built the full-stack deepfake detection pipeline and explainable visualization interface at github.com/Faizan960/Deepfakedetection.",
+    },
   },
   {
     id: "collab-notes",
     index: "04",
     name: "Collab-Notes",
-    fullTitle: null,
+    fullTitle: "CollabNotes — Real-Time Collaborative Note-Taking Platform",
     category: "Web Development",
-    summary: "A JavaScript-based collaborative notes project.",
-    tech: ["JavaScript"],
+    summary:
+      "A React and Firebase real-time collaborative note-taking platform enabling groups to create, share, organize, and attach files to notes in shared workspaces.",
+    tech: ["JavaScript", "React", "Firebase"],
     featured: false,
     /** TODO: status not stated. Left null so nothing is implied. */
     status: null,
@@ -464,7 +505,26 @@ export const projects: readonly Project[] = [
     github: "https://github.com/Faizan960/Collab-Notes",
     liveUrl: null,
     image: null,
-    detail: { ...NO_DETAIL },
+    detail: {
+      ...NO_DETAIL,
+      problem:
+        "Teams and study groups need a shared workspace where notes, folders, and attachments stay synchronized in real time with role-based group access.",
+      solution:
+        "Build a web-based collaborative note-taking platform powered by React 18 and Firebase Authentication, Realtime Database, and Storage for instant multi-user synchronization.",
+      features: [
+        "Secure signup and login using Firebase Authentication",
+        "Group collaboration with shared workspaces, friend invitations, and role-based member access",
+        "Real-time note synchronization and folder organization within groups",
+        "Auto-save with manual save option, in-group search, and file attachments (PDFs, images, documents)",
+      ],
+      architecture: [
+        "Frontend: React.js 18 with Lucide React icons and React Hot Toast notifications (`src/`)",
+        "Backend & Sync: Firebase Realtime Database with explicit database security rules (`firebase-database-rules.json`)",
+        "Storage & Auth: Firebase Storage (`firebase-storage-rules.txt`) and Firebase Authentication",
+      ],
+      contribution:
+        "Implemented the React collaborative workspace, Firebase real-time sync rules, and file attachment flows at github.com/Faizan960/Collab-Notes.",
+    },
   },
 ] as const;
 
